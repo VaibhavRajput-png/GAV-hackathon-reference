@@ -306,6 +306,8 @@ export const SutraProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [agentActionError, setAgentActionError] = useState<string | null>(null);
   const [isEvaluatingOffer, setIsEvaluatingOffer] = useState(false);
   const negotiationRequestId = useRef(0);
+  const offerEvaluationInFlight = useRef(false);
+  const activeOfferRequestId = useRef<number | null>(null);
   const [modelReview, setModelReview] = useState<{
     status: 'online' | 'unavailable';
     summary: string;
@@ -313,10 +315,15 @@ export const SutraProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   useEffect(() => {
     const controller = new AbortController();
+    const requestIdAtStart = negotiationRequestId.current;
     void sutraApi
       .getClusterLedger(`agent-${activeCraft.id}`, controller.signal)
       .then((snapshot) => {
-        if (controller.signal.aborted || !snapshot.order) return;
+        if (
+          controller.signal.aborted ||
+          requestIdAtStart !== negotiationRequestId.current ||
+          !snapshot.order
+        ) return;
         if (snapshot.order.proposal) setProposal(snapshot.order.proposal);
         if (snapshot.order.negotiation_state) {
           setNegotiationState(snapshot.order.negotiation_state);
@@ -469,7 +476,7 @@ export const SutraProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setLeaderDecision('none');
       setAgentActionError(null);
       negotiationRequestId.current += 1;
-      setIsEvaluatingOffer(false);
+      setIsEvaluatingOffer(offerEvaluationInFlight.current);
       setModelReview(null);
       setIsVarianceModalOpen(false);
     },
@@ -615,12 +622,25 @@ export const SutraProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const sendDealerMessage = useCallback(
     (text: string, preset?: 'lowball' | 'realistic' | 'custom-dye') => {
       const trimmed = text.trim();
-      if (!trimmed) return;
+      if (!trimmed || offerEvaluationInFlight.current) return;
       const ts = timeNow();
       const orderId = `agent-${activeCraft.id}`;
+      offerEvaluationInFlight.current = true;
       const currentRequestId = ++negotiationRequestId.current;
+      activeOfferRequestId.current = currentRequestId;
       setAgentActionError(null);
+      setNegotiationState('IDLE');
       setIsEvaluatingOffer(true);
+      setDealerMessages((messages) =>
+        messages.map((message) => ({ ...message, canDispatchToLeader: false }))
+      );
+      setDealerInboxThreads((threads) => ({
+        ...threads,
+        [activeCraftId]: (threads[activeCraftId] ?? []).map((message) => ({
+          ...message,
+          canDispatchToLeader: false,
+        })),
+      }));
 
       const dealerMsg: WhatsAppMessage = {
         id: `d-${Date.now()}`,
@@ -659,6 +679,7 @@ export const SutraProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           preset,
         })
         .then((evaluated) => {
+          if (currentRequestId !== negotiationRequestId.current) return;
           setBackendMode('live');
           setProposal(evaluated.proposal);
           setNegotiationState(evaluated.nextState);
@@ -718,12 +739,15 @@ export const SutraProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           ]);
         })
         .catch((error: unknown) => {
+          if (currentRequestId !== negotiationRequestId.current) return;
           setAgentActionError(
             error instanceof Error ? error.message : 'Unable to evaluate this dealer offer.'
           );
         })
         .finally(() => {
-          if (currentRequestId === negotiationRequestId.current) {
+          if (activeOfferRequestId.current === currentRequestId) {
+            activeOfferRequestId.current = null;
+            offerEvaluationInFlight.current = false;
             setIsEvaluatingOffer(false);
           }
         });

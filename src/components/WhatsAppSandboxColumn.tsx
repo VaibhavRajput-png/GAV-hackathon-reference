@@ -28,6 +28,8 @@ interface WhatsAppSandboxColumnProps {
   quickActions: QuickAction[];
   placeholder: string;
   onSendText: (text: string) => void;
+  quickActionsDisabled?: boolean;
+  isSendingMessage?: boolean;
   craft: CraftProfile;
   proposal: OrderProposal;
   computedFloor: number;
@@ -78,6 +80,8 @@ export const WhatsAppSandboxColumn: React.FC<WhatsAppSandboxColumnProps> = ({
   quickActions,
   placeholder,
   onSendText,
+  quickActionsDisabled = false,
+  isSendingMessage = false,
   craft,
   proposal,
   computedFloor,
@@ -109,6 +113,7 @@ export const WhatsAppSandboxColumn: React.FC<WhatsAppSandboxColumnProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSendingMessage) return;
     if (!draft.trim()) return;
     onSendText(draft);
     setDraft('');
@@ -395,7 +400,8 @@ export const WhatsAppSandboxColumn: React.FC<WhatsAppSandboxColumnProps> = ({
             key={action.label}
             type="button"
             onClick={action.onClick}
-            className={`px-2.5 py-1.5 rounded-md text-[11px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
+            disabled={quickActionsDisabled}
+            className={`px-2.5 py-1.5 rounded-md text-[11px] font-medium whitespace-nowrap cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
               action.tone === 'danger'
                 ? 'bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C] border border-[#FECACA]'
                 : action.tone === 'accent'
@@ -417,6 +423,7 @@ export const WhatsAppSandboxColumn: React.FC<WhatsAppSandboxColumnProps> = ({
           type="text"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
+          disabled={isSendingMessage}
           placeholder={placeholder}
           aria-label={`Message as ${roleTitle}`}
           className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-[#F7F6F2] border border-[#E2DFD7] text-xs text-[#17191C] placeholder-[#7B8088] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A5F]"
@@ -424,6 +431,7 @@ export const WhatsAppSandboxColumn: React.FC<WhatsAppSandboxColumnProps> = ({
         <button
           type="submit"
           aria-label={`Send message from ${roleTitle}`}
+          disabled={isSendingMessage}
           className="p-2 rounded-lg bg-[#075E54] hover:bg-[#064E46] text-white shrink-0 cursor-pointer transition-colors"
         >
           <Send className="w-4 h-4" />

@@ -264,6 +264,8 @@ export const WhatsAppSandboxesPage: React.FC = () => {
             messages={dealerMessages}
             placeholder="Type offer (e.g. ₹3,500 for 25 units)..."
             onSendText={(t) => sendDealerMessage(t)}
+            quickActionsDisabled={isEvaluatingOffer}
+            isSendingMessage={isEvaluatingOffer}
             quickActions={[
               {
                 label: `Lowball ₹${lowballPrice.toLocaleString('en-IN')}`,
