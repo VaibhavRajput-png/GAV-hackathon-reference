@@ -629,6 +629,7 @@ export const SutraProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const currentRequestId = ++negotiationRequestId.current;
       activeOfferRequestId.current = currentRequestId;
       setAgentActionError(null);
+      setIsVarianceModalOpen(false);
       setNegotiationState('IDLE');
       setIsEvaluatingOffer(true);
       setDealerMessages((messages) =>
@@ -937,6 +938,7 @@ export const SutraProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setIsVarianceModalOpen(true);
       return;
     }
+    const dispatchRequestId = negotiationRequestId.current;
     setAgentActionError(null);
     void sutraApi
       .submitLeaderDecision({
@@ -947,8 +949,13 @@ export const SutraProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         quantity: proposal.quantity,
         varianceAccepted: proposal.varianceAccepted,
       })
-      .then(() => pushApprovalCardToLeader(proposal, activeCraft))
+      .then(() => {
+        if (dispatchRequestId === negotiationRequestId.current) {
+          pushApprovalCardToLeader(proposal, activeCraft);
+        }
+      })
       .catch((error: unknown) => {
+        if (dispatchRequestId !== negotiationRequestId.current) return;
         setAgentActionError(
           error instanceof Error ? error.message : 'Unable to send this quote for approval.'
         );
@@ -962,6 +969,7 @@ export const SutraProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return;
     }
     const signedProposal: OrderProposal = { ...proposal, varianceAccepted: true };
+    const dispatchRequestId = negotiationRequestId.current;
     setAgentActionError(null);
     void sutraApi
       .submitLeaderDecision({
@@ -973,11 +981,13 @@ export const SutraProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         varianceAccepted: true,
       })
       .then(() => {
+        if (dispatchRequestId !== negotiationRequestId.current) return;
         setProposal(signedProposal);
         setIsVarianceModalOpen(false);
         pushApprovalCardToLeader(signedProposal, activeCraft);
       })
       .catch((error: unknown) => {
+        if (dispatchRequestId !== negotiationRequestId.current) return;
         setAgentActionError(
           error instanceof Error ? error.message : 'Unable to send this quote for approval.'
         );
@@ -1150,6 +1160,18 @@ export const SutraProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const simulateOndcBulkOrder = useCallback(
     async (quantity: number) => {
+      negotiationRequestId.current += 1;
+      setIsVarianceModalOpen(false);
+      setDealerMessages((messages) =>
+        messages.map((message) => ({ ...message, canDispatchToLeader: false }))
+      );
+      setDealerInboxThreads((threads) => ({
+        ...threads,
+        [activeCraftId]: (threads[activeCraftId] ?? []).map((message) => ({
+          ...message,
+          canDispatchToLeader: false,
+        })),
+      }));
       const unitPrice = Math.max(ondcListingPrice, bagFairPriceFloor);
       const cap = evaluateCapacityAndSwarm({
         shgWomenCount: ondcAvailableWomen,
